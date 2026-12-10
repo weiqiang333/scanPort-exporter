@@ -4,6 +4,7 @@ import (
 	"net"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -87,6 +88,43 @@ func TestGetAllIp(t *testing.T) {
 			}
 			if !c.wantErr && !reflect.DeepEqual(got, c.want) {
 				t.Fatalf("GetAllIp(%q) = %v, want %v", c.input, got, c.want)
+			}
+		})
+	}
+}
+
+// 带 "-" 的域名不能被当作区间切割, 解析失败时错误信息应包含完整目标
+func TestGetAllIpHyphenatedDomain(t *testing.T) {
+	s := NewScanIp(100, 2, false)
+	// .invalid 为 RFC 2606 保留后缀, 保证解析失败
+	const host = "aws-hk-lb-file-v2-1500440424.ap-east-1.elb.amazonaws.com.invalid"
+	_, err := s.GetAllIp(host)
+	if err == nil {
+		t.Skipf("resolver unexpectedly resolved %q", host)
+	}
+	if !strings.Contains(err.Error(), host) {
+		t.Fatalf("error should mention full target %q, got: %v", host, err)
+	}
+}
+
+func TestSplitTarget(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{"single ip", "127.0.0.1", []string{"127.0.0.1"}},
+		{"ipv4 range", "192.168.1.10-20", []string{"192.168.1.10", "20"}},
+		{"range end over 255 still split", "192.168.1.254-300", []string{"192.168.1.254", "300"}},
+		{"hyphenated domain kept whole", "aws-hk-lb-file-v2-1500440424.ap-east-1.elb.amazonaws.com", []string{"aws-hk-lb-file-v2-1500440424.ap-east-1.elb.amazonaws.com"}},
+		{"simple hyphenated host kept whole", "my-host.example.com", []string{"my-host.example.com"}},
+		{"ipv6 kept whole", "fe80::1", []string{"fe80::1"}},
+		{"plain domain", "example.com", []string{"example.com"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := splitTarget(c.input); !reflect.DeepEqual(got, c.want) {
+				t.Fatalf("splitTarget(%q) = %v, want %v", c.input, got, c.want)
 			}
 		})
 	}
