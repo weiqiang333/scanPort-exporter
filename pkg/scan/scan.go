@@ -87,9 +87,8 @@ func (s *ScanIp) GetIpOpenPort(ip string, port string) ([]int, []int) {
 		}(v, k)
 	}
 	wg.Wait()
-	if s.debug {
-		log.Printf("【%v】扫描结束，执行时长%.3fs，开放端口:%v", ip, time.Since(start).Seconds(), openPorts)
-	}
+	//节点级结束日志不受 debug 控制, 便于观察扫描进度
+	log.Printf("【%v】扫描结束，执行时长%.3fs，开放端口:%v", ip, time.Since(start).Seconds(), openPorts)
 	return openPorts, ports
 }
 
