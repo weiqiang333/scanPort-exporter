@@ -6,11 +6,23 @@ import (
 	"log"
 	"math"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
+
+// ipv4RangeRe 仅匹配 IPv4 末位区间 (如 192.168.1.10-20), 避免误切带 "-" 的域名
+var ipv4RangeRe = regexp.MustCompile(`^\d{1,3}(\.\d{1,3}){3}-\d+$`)
+
+// splitTarget 只有目标符合 IPv4 末位区间格式时才按 "-" 切割, 其余整串作为单 IP/域名
+func splitTarget(ip string) []string {
+	if ipv4RangeRe.MatchString(ip) {
+		return strings.Split(ip, "-")
+	}
+	return []string{ip}
+}
 
 // ScanIp ip 扫描
 type ScanIp struct {
@@ -92,11 +104,11 @@ func (s *ScanIp) GetIpOpenPort(ip string, port string) ([]int, []int) {
 	return openPorts, ports
 }
 
-// GetAllIp 获取所有ip, 支持单 IP/域名 与 IPv4 末位区间 (如 192.168.1.10-20)
+// GetAllIp 获取所有ip, 支持单 IP/域名 (含带 "-" 的域名) 与 IPv4 末位区间 (如 192.168.1.10-20)
 func (s *ScanIp) GetAllIp(ip string) ([]string, error) {
 	var ips []string
 
-	ipTmp := strings.Split(ip, "-")
+	ipTmp := splitTarget(ip)
 	firstIp, err := net.ResolveIPAddr("ip", ipTmp[0])
 	if err != nil {
 		return ips, fmt.Errorf("%s 域名解析失败: %w", ipTmp[0], err)
